@@ -1,0 +1,162 @@
+package app.incognitoblocker
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * One screen: whether the blocker is on, shortcuts to the settings it needs,
+ * and the "Check what Chrome shows" helper for updating the detection rules.
+ *
+ * A PIN lock for turning things off can be added later as a separate screen
+ * that this activity opens first.
+ */
+class MainActivity : Activity() {
+
+    private lateinit var statusView: TextView
+    private lateinit var snapshotView: TextView
+    private lateinit var copyButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val pad = dp(20)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+
+        statusView = TextView(this).apply {
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        column.addView(statusView)
+
+        column.addView(body(
+            "This app watches Chrome only. When an incognito tab opens, it presses Back " +
+                "to close it and return to a normal tab. It has no internet access and keeps no record."
+        ))
+
+        column.addView(button("Open accessibility settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            column.addView(body(
+                "Android 13 or later: if the switch is greyed out, open App info, tap the " +
+                    "three-dot menu, then Allow restricted settings."
+            ))
+        }
+        column.addView(button("Open App info") {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.fromParts("package", packageName, null))
+            )
+        })
+
+        column.addView(heading("Check what Chrome shows"))
+        column.addView(body(
+            "Use this if a Chrome update stops the blocker working. Tap the button, then " +
+                "within 15 seconds open the Chrome screen you want to check (for example a new " +
+                "incognito tab). Blocking pauses until the snapshot is taken. Come back here to see it."
+        ))
+        column.addView(button("Capture a Chrome screen in 15 seconds") {
+            Inspector.arm()
+            Toast.makeText(this, "Open Chrome now", Toast.LENGTH_SHORT).show()
+            refresh()
+        })
+
+        snapshotView = TextView(this).apply {
+            setTextIsSelectable(true)
+            typeface = Typeface.MONOSPACE
+            textSize = 11f
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        column.addView(snapshotView)
+
+        copyButton = button("Copy snapshot") {
+            val text = Inspector.lastSnapshot ?: return@button
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Chrome snapshot", text))
+            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        }
+        column.addView(copyButton)
+
+        column.addView(body("Version " + appVersion()))
+
+        setContentView(ScrollView(this).apply { addView(column) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
+
+    private fun refresh() {
+        val on = isServiceEnabled()
+        statusView.text = if (on) "Blocker is on" else "Blocker is off"
+        statusView.setTextColor(if (on) Color.rgb(0x1B, 0x7F, 0x3A) else Color.rgb(0xB3, 0x26, 0x1E))
+
+        val snapshot = Inspector.lastSnapshot
+        snapshotView.text = when {
+            Inspector.isWaiting() -> "Waiting for Chrome…"
+            snapshot != null -> snapshot
+            else -> ""
+        }
+        copyButton.visibility = if (snapshot != null) View.VISIBLE else View.GONE
+    }
+
+    /** Reads Android's own list of switched-on accessibility services. */
+    private fun isServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val me = ComponentName(this, IncognitoBlockerService::class.java)
+        return enabled.split(':').any {
+            ComponentName.unflattenFromString(it) == me
+        }
+    }
+
+    private fun appVersion(): String =
+        try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
+
+    private fun heading(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 18f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(28), 0, dp(4))
+    }
+
+    private fun body(text: String) = TextView(this).apply {
+        this.text = text
+        textSize = 15f
+        setPadding(0, dp(8), 0, dp(8))
+    }
+
+    private fun button(label: String, onTap: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setOnClickListener { onTap() }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}

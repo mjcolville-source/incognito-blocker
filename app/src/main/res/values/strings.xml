@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Incognito Blocker</string>
+    <string name="service_label">Incognito Blocker</string>
+    <string name="service_description">Watches Chrome only. When an incognito tab opens, it closes it and takes you back to a normal tab. It does not read web pages, keep any record or use the internet.</string>
+</resources>
