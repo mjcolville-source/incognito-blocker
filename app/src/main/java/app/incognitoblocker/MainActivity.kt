@@ -114,14 +114,57 @@ class MainActivity : Activity() {
         }
         column.addView(copyButton)
 
+        column.addView(heading("PIN"))
+        column.addView(body(
+            "The PIN is needed to open this app and to open the Settings pages that could " +
+                "switch it off, force-stop it or uninstall it. After you enter it, those stay " +
+                "open for 3 minutes."
+        ))
+        column.addView(button("Change PIN") {
+            startActivity(
+                Intent(this, PinActivity::class.java)
+                    .putExtra(PinActivity.EXTRA_MODE, PinActivity.MODE_SET)
+            )
+        })
+        column.addView(button("Lock now") {
+            PinStore.lock()
+            finish()
+        })
+
         column.addView(body("Version " + appVersion()))
 
         setContentView(ScrollView(this).apply { addView(column) })
     }
 
+    private var askingForPin = false
+
     override fun onResume() {
         super.onResume()
+        // The app opens only with the PIN (or straight after choosing one).
+        if (!askingForPin) {
+            val mode = when {
+                !PinStore.hasPin(this) -> PinActivity.MODE_SET
+                !PinStore.isUnlocked() -> PinActivity.MODE_UNLOCK
+                else -> null
+            }
+            if (mode != null) {
+                askingForPin = true
+                startActivityForResult(
+                    Intent(this, PinActivity::class.java).putExtra(PinActivity.EXTRA_MODE, mode),
+                    REQUEST_PIN,
+                )
+                return
+            }
+        }
         refresh()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PIN) {
+            askingForPin = false
+            if (resultCode != RESULT_OK) finish()
+        }
     }
 
     private fun refresh() {
@@ -190,4 +233,8 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private const val REQUEST_PIN = 1
+    }
 }

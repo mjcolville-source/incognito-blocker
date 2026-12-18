@@ -18,6 +18,21 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".PinActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateAlwaysVisible" />
+
+        <!-- Shown over Settings pages that could switch the blocker off.
+             Its own task, so finishing it goes back to Settings, not this app. -->
+        <activity
+            android:name=".GuardPinActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="stateAlwaysVisible" />
+
         <service
             android:name=".IncognitoBlockerService"
             android:exported="true"

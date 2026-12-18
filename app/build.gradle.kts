@@ -12,8 +12,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Raise these two each time you change the app, so the phone sees it as an update.
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "2.0"
     }
 
     signingConfigs {

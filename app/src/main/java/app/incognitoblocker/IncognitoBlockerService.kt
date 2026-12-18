@@ -1,6 +1,7 @@
 package app.incognitoblocker
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -13,6 +14,9 @@ import android.widget.Toast
  *   1. by tapping Chrome's "Close all Incognito tabs" notification, if notification access is on;
  *   2. otherwise by working Chrome's tab switcher menu.
  * If neither works, it says so and stops for 30 seconds, so you're never bounced around.
+ *
+ * Once a PIN is set, it also watches Settings for the pages that could switch it off
+ * (see GuardRules) and covers them with the PIN screen.
  *
  * No network, no files, no logging. It sleeps between Chrome's events.
  */
@@ -32,6 +36,14 @@ class IncognitoBlockerService : AccessibilityService() {
 
     private val menuTapRunnable = Runnable { startClose(confirmedIncognito = false) }
 
+    private var guardCheckPending = false
+    private var lastGuardLaunch = 0L
+
+    private val guardRunnable = Runnable {
+        guardCheckPending = false
+        guardCheckNow()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         tabCloser = ChromeTabCloser(this, handler)
@@ -41,6 +53,10 @@ class IncognitoBlockerService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
+        if (pkg in GuardRules.guardedPackages) {
+            onSettingsEvent(event)
+            return
+        }
         if (pkg !in DetectionRules.chromePackages) return
 
         if (Inspector.shouldCaptureNow()) {
@@ -68,6 +84,46 @@ class IncognitoBlockerService : AccessibilityService() {
             }
         }
     }
+
+    // ------------------------------------------------------------ Settings guard
+
+    private fun onSettingsEvent(event: AccessibilityEvent) {
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> scheduleGuardCheck(100L)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ->
+                if (!guardCheckPending) scheduleGuardCheck(300L)
+        }
+    }
+
+    private fun scheduleGuardCheck(delayMs: Long) {
+        handler.removeCallbacks(guardRunnable)
+        guardCheckPending = true
+        handler.postDelayed(guardRunnable, delayMs)
+    }
+
+    private fun guardCheckNow() {
+        if (PinStore.isUnlocked() || !PinStore.hasPin(this)) return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() !in GuardRules.guardedPackages) return
+        if (GuardDetector.needsPin(root)) showGuard()
+    }
+
+    private fun showGuard() {
+        val now = SystemClock.elapsedRealtime()
+        val sinceLast = now - lastGuardLaunch
+        if (sinceLast < 1_500L) {
+            // Just shown: look again shortly rather than leaving the page open.
+            scheduleGuardCheck(1_500L - sinceLast)
+            return
+        }
+        lastGuardLaunch = now
+        startActivity(
+            Intent(this, GuardPinActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        )
+    }
+
+    // ------------------------------------------------------------ Chrome
 
     private fun scheduleCheck(delayMs: Long) {
         handler.removeCallbacks(checkRunnable)
