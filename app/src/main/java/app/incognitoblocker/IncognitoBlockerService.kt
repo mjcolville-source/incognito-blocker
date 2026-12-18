@@ -3,33 +3,38 @@ package app.incognitoblocker
 import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 
 /**
  * Watches Chrome only (see res/xml/accessibility_service_config.xml).
- * When an incognito tab shows, it presses Back until Chrome is on a normal tab,
- * and goes to the home screen if that doesn't work.
+ * When incognito shows, it closes the incognito tabs:
+ *   1. by tapping Chrome's "Close all Incognito tabs" notification, if notification access is on;
+ *   2. otherwise by working Chrome's tab switcher menu.
+ * If neither works, it says so and stops for 30 seconds, so you're never bounced around.
  *
  * No network, no files, no logging. It sleeps between Chrome's events.
  */
 class IncognitoBlockerService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var tabCloser: ChromeTabCloser
 
     private var checkPending = false
-    private var blocking = false
-    private var backPresses = 0
+    private var closing = false
+    private var closingStartedAt = 0L
 
     private val checkRunnable = Runnable {
         checkPending = false
         checkNow()
     }
 
-    private val menuTapRunnable = Runnable { startBlock() }
+    private val menuTapRunnable = Runnable { startClose(confirmedIncognito = false) }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        tabCloser = ChromeTabCloser(this, handler)
         isRunning = true
     }
 
@@ -71,8 +76,8 @@ class IncognitoBlockerService : AccessibilityService() {
     }
 
     private fun checkNow() {
-        if (blocking || Inspector.isPausingBlocker()) return
-        if (chromeShowsIncognito()) startBlock()
+        if (isClosing() || BlockPause.blockingOff()) return
+        if (chromeShowsIncognito()) startClose(confirmedIncognito = true)
     }
 
     private fun chromeShowsIncognito(): Boolean {
@@ -82,31 +87,62 @@ class IncognitoBlockerService : AccessibilityService() {
         return IncognitoDetector.isIncognito(root)
     }
 
-    /** Presses Back once, then again while incognito still shows. */
-    private fun startBlock() {
-        if (blocking || Inspector.isPausingBlocker()) return
-        blocking = true
-        backPresses = 0
-        Toast.makeText(this, "Incognito is blocked", Toast.LENGTH_SHORT).show()
-        pressBackStep()
+    /** Safety net: never stay "closing" for more than 20 seconds. */
+    private fun isClosing(): Boolean {
+        if (closing && SystemClock.elapsedRealtime() - closingStartedAt > 20_000L) {
+            tabCloser.cancel()
+            closing = false
+        }
+        return closing
     }
 
-    private fun pressBackStep() {
-        if (backPresses >= DetectionRules.MAX_BACK_PRESSES) {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            finishBlock()
+    private fun startClose(confirmedIncognito: Boolean) {
+        if (isClosing() || BlockPause.blockingOff()) return
+        closing = true
+        closingStartedAt = SystemClock.elapsedRealtime()
+
+        // Way 1: Chrome's own "Close all Incognito tabs" notification.
+        if (IncognitoNotificationListener.closeIncognitoTabs()) {
+            toast("Closing incognito tabs")
+            handler.postDelayed({
+                if (chromeShowsIncognito()) closeWithMenus() else finishClose()
+            }, DetectionRules.NOTIFICATION_VERIFY_MS)
             return
         }
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        backPresses++
-        handler.postDelayed({
-            if (chromeShowsIncognito()) pressBackStep() else finishBlock()
-        }, DetectionRules.BACK_PRESS_GAP_MS)
+
+        // Way 2: Chrome's menus, but only when incognito is definitely on screen.
+        if (confirmedIncognito || chromeShowsIncognito()) {
+            toast("Closing incognito tabs")
+            closeWithMenus()
+        } else {
+            finishClose()
+        }
     }
 
-    private fun finishBlock() {
-        blocking = false
-        backPresses = 0
+    private fun closeWithMenus() {
+        tabCloser.start { ok ->
+            if (ok) finishClose() else giveUp()
+        }
+    }
+
+    /** Couldn't close it: say so and stop for a while instead of looping. */
+    private fun giveUp() {
+        BlockPause.pauseAfterFailure()
+        val seconds = DetectionRules.FAILED_PAUSE_MS / 1000
+        Toast.makeText(
+            this,
+            "Couldn't close the incognito tab. Please close it yourself. Blocking pauses for $seconds seconds.",
+            Toast.LENGTH_LONG,
+        ).show()
+        finishClose()
+    }
+
+    private fun finishClose() {
+        closing = false
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     override fun onInterrupt() {

@@ -3,8 +3,9 @@
 A small personal Android app that closes Chrome incognito tabs.
 
 - An accessibility service that only receives events from Chrome (`com.android.chrome`).
-- When it sees an incognito tab, it presses Back until Chrome is on a normal tab, or goes to the home screen after 4 tries.
+- When it sees an incognito tab, it closes all incognito tabs: first by tapping Chrome's "Close all Incognito tabs" notification (needs notification access), otherwise through Chrome's tab switcher menu.
 - It also reacts when you tap **New Incognito tab** or **Open in Incognito tab**.
+- If it can't close them, it says so and stops for 30 seconds, so it never bounces you around.
 - No internet permission, no logging, no files, no background work. It checks Chrome's screen at most once a second while Chrome is changing.
 - It's friction, not a lock: the service can be switched off in Settings.
 
@@ -16,7 +17,10 @@ Detection rules: `app/src/main/java/app/incognitoblocker/DetectionRules.kt`.
 - `app/src/main/java/app/incognitoblocker/`
   - `DetectionRules.kt`: what counts as incognito, and the timings
   - `IncognitoDetector.kt`: applies the rules to Chrome's screen
-  - `IncognitoBlockerService.kt`: the accessibility service that presses Back
+  - `IncognitoBlockerService.kt`: the accessibility service that spots incognito and starts a close
+  - `IncognitoNotificationListener.kt`: taps Chrome's "Close all Incognito tabs" notification
+  - `ChromeTabCloser.kt`: closes incognito tabs through Chrome's tab switcher menu
+  - `BlockPause.kt`: the 30-second stop after a failed close
   - `Inspector.kt`: the "Check what Chrome shows" snapshot
   - `MainActivity.kt`: the app's one screen
 - `app/src/main/res/xml/accessibility_service_config.xml`: limits the service to Chrome

@@ -34,13 +34,28 @@ If you don't see the three-dot menu, try step 4 first. Android only shows the op
 3. Turn it on and tap **Allow**.
 4. Go back to the app. It should say **Blocker is on** in green.
 
-## 5. Test it
+## 5. Turn on notification access (recommended)
 
-1. Open Chrome, tap the three-dot menu, then **New Incognito tab**. The tab should close within a second and you'll see "Incognito is blocked".
-2. Long-press any link and tap **Open in Incognito tab**. You should land back on your normal tab.
+This is the most reliable way to close incognito tabs. Chrome shows a "Close all Incognito tabs" notification whenever an incognito tab is open, and the app taps it for you.
+
+1. In Incognito Blocker, tap **Open notification access settings**.
+2. Tap **Incognito Blocker**, turn it on and tap **Allow**.
+3. Make sure Chrome's notifications are allowed: **Settings > Apps > Chrome > Notifications**. At least the **Incognito** category must be on.
+4. Back in the app, it should say **Notification access is on**.
+
+Android shows a warning that the app can read all notifications. It ignores everything except Chrome's incognito one and keeps nothing.
+
+Without notification access, the app works Chrome's tab switcher menu instead (tab switcher, three-dot menu, Close all Incognito tabs).
+
+If neither way closes the tab, the app tells you and stops for 30 seconds, so you can close it yourself. It never sends you out of Chrome.
+
+## 6. Test it
+
+1. Open Chrome, tap the three-dot menu, then **New Incognito tab**. Within a couple of seconds you should see "Closing incognito tabs" and land on a normal tab.
+2. Long-press any link and tap **Open in Incognito tab**. You should end up on a normal tab.
 3. Open the tab switcher and check no incognito tabs are left.
 
-If an incognito tab stays open, use **Check what Chrome shows** (below) and send me the snapshot.
+If an incognito tab stays open, use **Check what Chrome shows** (below) on the incognito tab and on Chrome's tab switcher menu, and send me the snapshots.
 
 ## Updating the app
 
@@ -68,4 +83,4 @@ The snapshot stays in the app's memory only. It never leaves the phone unless yo
 
 ## Turning it off
 
-Settings > Accessibility > Incognito Blocker > off. Or uninstall it like any other app.
+Settings > Accessibility > Incognito Blocker > off, and turn off its notification access. Or uninstall it like any other app.

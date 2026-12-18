@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No uses-permission entries: the app has no internet access and asks for nothing
-     beyond the accessibility service you switch on yourself. -->
+     beyond the accessibility service and notification access you switch on yourself. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
@@ -29,6 +29,17 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
+        </service>
+        <!-- Optional: taps Chrome's "Close all Incognito tabs" notification.
+             Switched on under Settings > Notification access. -->
+        <service
+            android:name=".IncognitoNotificationListener"
+            android:exported="true"
+            android:label="@string/service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
     </application>
 </manifest>

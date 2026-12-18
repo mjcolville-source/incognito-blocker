@@ -29,6 +29,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
 
     private lateinit var statusView: TextView
+    private lateinit var notifyStatusView: TextView
     private lateinit var snapshotView: TextView
     private lateinit var copyButton: Button
 
@@ -48,8 +49,8 @@ class MainActivity : Activity() {
         column.addView(statusView)
 
         column.addView(body(
-            "This app watches Chrome only. When an incognito tab opens, it presses Back " +
-                "to close it and return to a normal tab. It has no internet access and keeps no record."
+            "This app watches Chrome only. When an incognito tab opens, it closes your " +
+                "incognito tabs and leaves you on a normal tab. It has no internet access and keeps no record."
         ))
 
         column.addView(button("Open accessibility settings") {
@@ -67,6 +68,22 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                     .setData(Uri.fromParts("package", packageName, null))
             )
+        })
+
+        column.addView(heading("Closing tabs reliably"))
+        notifyStatusView = TextView(this).apply {
+            textSize = 15f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(8), 0, 0)
+        }
+        column.addView(notifyStatusView)
+        column.addView(body(
+            "Recommended: turn on notification access for Incognito Blocker. Chrome shows a " +
+                "\"Close all Incognito tabs\" notification, and the app taps it for you. Chrome's " +
+                "notifications must be allowed. Without this, the app works Chrome's tab menu instead."
+        ))
+        column.addView(button("Open notification access settings") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
 
         column.addView(heading("Check what Chrome shows"))
@@ -112,6 +129,10 @@ class MainActivity : Activity() {
         statusView.text = if (on) "Blocker is on" else "Blocker is off"
         statusView.setTextColor(if (on) Color.rgb(0x1B, 0x7F, 0x3A) else Color.rgb(0xB3, 0x26, 0x1E))
 
+        val notifyOn = isNotificationAccessOn()
+        notifyStatusView.text = if (notifyOn) "Notification access is on" else "Notification access is off"
+        notifyStatusView.setTextColor(if (notifyOn) Color.rgb(0x1B, 0x7F, 0x3A) else Color.rgb(0x8A, 0x5A, 0x00))
+
         val snapshot = Inspector.lastSnapshot
         snapshotView.text = when {
             Inspector.isWaiting() -> "Waiting for Chrome…"
@@ -127,6 +148,16 @@ class MainActivity : Activity() {
             contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
         val me = ComponentName(this, IncognitoBlockerService::class.java)
+        return enabled.split(':').any {
+            ComponentName.unflattenFromString(it) == me
+        }
+    }
+
+    /** Reads Android's own list of apps with notification access. */
+    private fun isNotificationAccessOn(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
+            ?: return false
+        val me = ComponentName(this, IncognitoNotificationListener::class.java)
         return enabled.split(':').any {
             ComponentName.unflattenFromString(it) == me
         }
